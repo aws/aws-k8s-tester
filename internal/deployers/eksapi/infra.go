@@ -231,6 +231,9 @@ func (m *InfrastructureManager) deleteInfrastructureStack() error {
 	if err := m.deleteLeakedInstanceProfiles(infra); err != nil {
 		return err
 	}
+	if err := m.deleteLeakedFileSystems(infra); err != nil {
+		return err
+	}
 	input := cloudformation.DeleteStackInput{
 		StackName: aws.String(m.resourceID),
 	}

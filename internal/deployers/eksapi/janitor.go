@@ -162,6 +162,7 @@ func (j *janitor) sweepWorker(cfg aws.Config, wg *sync.WaitGroup, stackQueue <-c
 		nodeManager := NewNodeManager(clients, resourceID)
 		slog.Info("deleting resources", "age", resourceAge, "resourceID", resourceID, "region", cfg.Region)
 		if err := deleteResources(infraManager, clusterManager, nodeManager, nil /* k8sClient */, nil /* deployerOptions */); err != nil {
+			slog.Error("failed to delete resources", "resourceID", resourceID, "error", err)
 			errChan <- fmt.Errorf("failed to delete resources: %s: %v", resourceID, err)
 		}
 	}
