@@ -16,6 +16,8 @@ import (
 	cloudformationtypes "github.com/aws/aws-sdk-go-v2/service/cloudformation/types"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatch"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3files"
 )
 
 func NewJanitor(maxResourceAge time.Duration, emitMetrics bool, workers int, stackStatus string, allRegions bool) *janitor {
@@ -120,6 +122,15 @@ func (j *janitor) sweepRegion(ctx context.Context, region string) error {
 	var errs []error
 	for err := range errChan {
 		errs = append(errs, err)
+	}
+	var liveStackNames []string
+	for _, stack := range stacks {
+		if stack.StackStatus != cloudformationtypes.StackStatusDeleteComplete {
+			liveStackNames = append(liveStackNames, aws.ToString(stack.StackName))
+		}
+	}
+	if err := deleteOrphanedS3FilesBuckets(ctx, s3.NewFromConfig(cfg), s3files.NewFromConfig(cfg), region, liveStackNames, j.maxResourceAge); err != nil {
+		errs = append(errs, fmt.Errorf("failed to delete orphaned S3 Files buckets: %w", err))
 	}
 	return errors.Join(errs...)
 }

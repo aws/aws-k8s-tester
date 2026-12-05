@@ -15,6 +15,7 @@ import (
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	"github.com/aws/aws-sdk-go-v2/service/efs"
 	efstypes "github.com/aws/aws-sdk-go-v2/service/efs/types"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3files"
 	s3filestypes "github.com/aws/aws-sdk-go-v2/service/s3files/types"
 	"k8s.io/apimachinery/pkg/util/wait"
@@ -121,7 +122,7 @@ func (m *InfrastructureManager) fileSystemServicesFor(enis []ec2types.NetworkInt
 		}
 	}
 	if len(s3FilesFileSystemIDs) > 0 {
-		services = append(services, &s3FilesService{client: m.clients.S3Files(), fileSystemIDs: s3FilesFileSystemIDs})
+		services = append(services, &s3FilesService{client: m.clients.S3Files(), s3Client: m.clients.S3(), fileSystemIDs: s3FilesFileSystemIDs})
 	}
 	return services, nil
 }
@@ -308,6 +309,8 @@ func (s *efsService) deleteFileSystem(ctx context.Context, fileSystemID string) 
 
 type s3FilesService struct {
 	client *s3files.Client
+	// s3Client deletes the bucket of each deleted file system
+	s3Client *s3.Client
 	// fileSystemIDs are the file systems to look for mount targets in,
 	// because ListMountTargets requires a file system or access point ID
 	fileSystemIDs []string
@@ -399,16 +402,5 @@ func (s *s3FilesService) deleteAccessPoints(ctx context.Context, fileSystemID st
 }
 
 func (s *s3FilesService) deleteFileSystem(ctx context.Context, fileSystemID string) error {
-	// ForceDelete drops data not yet exported to the bucket. Without it, the
-	// delete fails after the mount targets are gone, and the file system can
-	// no longer be found from the VPC on the next pass.
-	_, err := s.client.DeleteFileSystem(ctx, &s3files.DeleteFileSystemInput{
-		FileSystemId: aws.String(fileSystemID),
-		ForceDelete:  aws.Bool(true),
-	})
-	var notFound *s3filestypes.ResourceNotFoundException
-	if errors.As(err, &notFound) {
-		return nil
-	}
-	return err
+	return deleteS3FilesFileSystemAndBucket(ctx, s.client, s.s3Client, fileSystemID, mountTargetDeletionPollInterval, mountTargetDeletionTimeout)
 }
